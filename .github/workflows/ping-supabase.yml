@@ -1,0 +1,57 @@
+name: Supabase Keep Alive (JSON Config)
+
+on:
+  schedule:
+    # Runs every day at 9:00 AM UTC
+    - cron: '0 9 * * *'
+  workflow_dispatch: # Allows you to trigger it manually for testing
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Ping Script
+        env:
+          # This pulls the JSON array you created in GitHub Secrets
+          SUPABASE_CONFIGS: ${{ secrets.SUPABASE_CONFIGS }}
+        run: |
+          node -e "
+          const configs = JSON.parse(process.env.SUPABASE_CONFIGS);
+          
+          async function pingAll() {
+            for (const db of configs) {
+              console.log('📡 Pinging ' + db.name + ' at ' + db.url);
+              try {
+                // Ping the REST API
+                const res = await fetch(db.url + '/rest/v1/', {
+                  headers: { 'apikey': db.key, 'Authorization': 'Bearer ' + db.key }
+                });
+                
+                // Ping the Edge Function specifically
+                const funcRes = await fetch(db.url + '/functions/v1/grade-assignment', {
+                  method: 'POST',
+                  headers: { 
+                    'apikey': db.key, 
+                    'Authorization': 'Bearer ' + db.key,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({ ping: true })
+                });
+
+                console.log('✅ ' + db.name + ' REST Status: ' + res.status);
+                console.log('✅ ' + db.name + ' Edge Function Status: ' + funcRes.status);
+              } catch (err) {
+                console.error('❌ Failed to ping ' + db.name + ':', err.message);
+              }
+            }
+          }
+          pingAll();
+          "
